@@ -39,7 +39,7 @@ class AppConfig(BaseSettings):
         description="API key for the gateway (X-API-Key header)",
     )
     default_model: str = Field(
-        default="claude-haiku-4-5-20251001",
+        default="claude-haiku-5-5",
         description="Default model sent to the gateway for LLM calls",
     )
 
