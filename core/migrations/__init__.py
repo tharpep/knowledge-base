@@ -3,10 +3,6 @@
 Discovers `NNN_name.sql` files in this package, applies any not already recorded
 in the `schema_migrations` tracker table, and runs each migration inside a
 transaction. Idempotent: safe to call on every app startup.
-
-Ported from api-gateway's app/migrations/__init__.py (same pattern kept
-identical there and in sazed's app/migrations/__init__.py, so all three
-backend services' migration tooling behaves the same way).
 """
 
 import logging

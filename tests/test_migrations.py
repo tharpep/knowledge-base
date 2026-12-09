@@ -27,9 +27,10 @@ async def test_lock_is_taken_before_applied_check_and_released_after(conn):
 
     sql = [s for _, s, _ in conn.calls]
     lock = sql.index("SELECT pg_advisory_lock($1)")
+    bootstrap = sql.index(migrations._BOOTSTRAP_SQL)
     read = sql.index("SELECT version FROM schema_migrations")
     unlock = sql.index("SELECT pg_advisory_unlock($1)")
-    assert lock < read < unlock
+    assert lock < bootstrap < read < unlock
     assert conn.calls[-1][0] == "close"
     assert conn.calls[lock][2] == (migrations._MIGRATION_LOCK_KEY,)
     assert conn.calls[unlock][2] == (migrations._MIGRATION_LOCK_KEY,)
