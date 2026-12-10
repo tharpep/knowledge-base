@@ -8,6 +8,7 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    versioning-strategy: lockfile-only
     groups:
       python-minor-and-patch:
         update-types: [minor, patch]
