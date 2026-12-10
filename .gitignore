@@ -75,7 +75,6 @@ checkpoints/
 *.weights
 
 # Poetry
-poetry.lock
 .poetry/
 
 # Testing
