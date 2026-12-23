@@ -52,6 +52,41 @@ def _upload(client, name, data=b"hello", **form):
     return client.post("/v1/kb/ingest/file", files={"file": (name, data, "text/plain")}, data=form)
 
 
+# --- health -----------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def database_configured(client, config, monkeypatch):
+    """Set DATABASE_URL after startup, so the lifespan does not try to connect."""
+    monkeypatch.setattr(config, "database_url", "postgresql://db.test/kb")
+
+
+def test_health_answers_200_when_the_database_answers(client, database_configured, fake_pool):
+    resp = client.get("/health/")
+    assert (resp.status_code, resp.json()["status"], resp.json()["database"]) == (200, "healthy", "healthy")
+    assert fake_pool.conn.sql() == ["SELECT 1"]
+
+
+def test_health_answers_503_when_the_database_does_not(client, database_configured, fake_pool, monkeypatch):
+    async def refuse(*_):
+        msg = "database went away at db.test"
+        raise ConnectionError(msg)
+
+    monkeypatch.setattr(fake_pool.conn, "fetchval", refuse)
+    resp = client.get("/health/")
+    assert (resp.status_code, resp.json()["status"], resp.json()["database"]) == (503, "unhealthy", "unhealthy")
+    assert "db.test" not in resp.text
+
+
+def test_health_answers_503_when_the_pool_was_never_created(client, database_configured):
+    assert client.get("/health/").status_code == 503
+
+
+def test_health_answers_200_without_a_database_url(client):
+    resp = client.get("/health/")
+    assert (resp.status_code, resp.json()["database"]) == (200, "not_configured")
+
+
 # --- auth -------------------------------------------------------------------------------------
 
 

@@ -69,6 +69,9 @@ class FakePool:
     async def fetchrow(self, sql, *args):
         return await self.conn.fetchrow(sql, *args)
 
+    async def fetchval(self, sql, *args):
+        return await self.conn.fetchval(sql, *args)
+
     async def execute(self, sql, *args):
         return await self.conn.execute(sql, *args)
 
@@ -84,7 +87,7 @@ class _Ctx:
         return False
 
 
-_POOL_USERS = ("rag.retriever", "rag.pipeline", "app.routes.query", "app.routes.ingest")
+_POOL_USERS = ("rag.retriever", "rag.pipeline", "app.routes.query", "app.routes.ingest", "app.routes.health")
 
 
 @pytest.fixture

@@ -1,21 +1,34 @@
 """Health check endpoints."""
 
+import logging
 from typing import Any, Dict
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from core.config import get_config
 from core.database import get_pool
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.get("/")
-async def health_check() -> Dict[str, Any]:
+async def health_check(response: Response) -> dict[str, Any]:
+    """Report service health, answering 503 when the configured database is unreachable."""
+    status, database = "healthy", "not_configured"
+    if get_config().database_url:
+        try:
+            await get_pool().fetchval("SELECT 1")
+            database = "healthy"
+        except Exception:
+            logger.warning("Health check: database ping failed", exc_info=True)
+            response.status_code = 503
+            status = database = "unhealthy"
     return {
-        "status": "healthy",
+        "status": status,
         "service": "kb-service",
         "version": "0.1.0",
+        "database": database,
     }
 
 

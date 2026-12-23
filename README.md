@@ -37,7 +37,7 @@ All routes require `X-API-Key` header when `API_KEY` is set. Auth is disabled wh
 | `DELETE` | `/v1/kb` | Clear all indexed content |
 | `DELETE` | `/v1/kb/files/{id}` | Remove a specific file |
 | `POST` | `/v1/chat/completions` | OpenAI-compatible proxy with RAG injection |
-| `GET` | `/health` | Health check (no auth) |
+| `GET` | `/health` | Health check (no auth); 503 when the database is unreachable |
 
 ### Search request
 
