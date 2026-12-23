@@ -2,7 +2,7 @@
 
 Personal knowledge base. Ingests uploaded files, pasted text and URLs, chunks and embeds them with Voyage AI, stores vectors in PostgreSQL + pgvector, and exposes a hybrid retrieval API (dense + FTS → RRF → rerank).
 
-Deployed to GCP Cloud Run. All external access goes through the [api-gateway](https://github.com/tharpep/api-gateway) `/kb/*` proxy — this service is internal.
+Deployed to my homelab. All external access goes through the [api-gateway](https://github.com/tharpep/api-gateway) `/kb/*` proxy — this service is internal.
 
 ## Ecosystem
 
@@ -59,7 +59,7 @@ All routes require `X-API-Key` header when `API_KEY` is set. Auth is disabled wh
 
 - Python 3.11+
 - Poetry
-- PostgreSQL with pgvector (local: Docker; prod: GCP Cloud SQL)
+- PostgreSQL with pgvector (local: Docker; prod: the homelab's shared Postgres)
 - Voyage AI API key
 - api-gateway running and accessible
 
@@ -102,7 +102,8 @@ app/
     config.py      — /v1/config
 core/
   config.py        — AppConfig (pydantic-settings)
-  database.py      — asyncpg pool, schema init (kb_chunks + kb_sources)
+  database.py      — asyncpg pool; runs pending migrations first
+  migrations/      — numbered SQL files and their runner
 rag/
   loader.py        — parse_content() for PDF/DOCX/XLSX/text
   pipeline.py      — ingest_document(): summarize, chunk, embed, upsert
@@ -116,13 +117,9 @@ llm/
 
 ## Deployment
 
-Deploys to GCP Cloud Run via GitHub Actions on push to `main` (`.github/workflows/deploy.yml`).
+A push to `main` runs `.github/workflows/deploy-homelab.yml` on a self-hosted runner. It restarts the
+service, waits up to 90 seconds for `/health/` to answer, and goes back to the previous commit if it
+does not.
 
-One-time GCP setup:
-```bash
-gcloud artifacts repositories create kb-service \
-  --repository-format=docker \
-  --location=us-central1
-```
-
-Add `GCP_PROJECT_ID` and `GCP_SA_KEY` secrets to the GitHub repo. Set env vars on the Cloud Run service in the GCP console.
+`.github/workflows/deploy.yml` is disabled. It served the Cloud Run deployment, which was torn down on
+2026-10-25.
