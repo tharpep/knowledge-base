@@ -11,6 +11,8 @@ from core.database import get_pool
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+PING_STEP_SECONDS = 2
+
 
 @router.get("/")
 async def health_check(response: Response) -> dict[str, Any]:
@@ -18,7 +20,8 @@ async def health_check(response: Response) -> dict[str, Any]:
     status, database = "healthy", "not_configured"
     if get_config().database_url:
         try:
-            await get_pool().fetchval("SELECT 1")
+            async with get_pool().acquire(timeout=PING_STEP_SECONDS) as conn:
+                await conn.fetchval("SELECT 1", timeout=PING_STEP_SECONDS)
             database = "healthy"
         except Exception:
             logger.warning("Health check: database ping failed", exc_info=True)

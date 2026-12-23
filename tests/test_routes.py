@@ -1,5 +1,6 @@
 """HTTP route contracts: auth, search, ingest, delete, read and export."""
 
+import asyncio
 import hashlib
 
 import httpx
@@ -68,7 +69,7 @@ def test_health_answers_200_when_the_database_answers(client, database_configure
 
 
 def test_health_answers_503_when_the_database_does_not(client, database_configured, fake_pool, monkeypatch):
-    async def refuse(*_):
+    async def refuse(*_, **__):
         msg = "database went away at db.test"
         raise ConnectionError(msg)
 
@@ -76,6 +77,33 @@ def test_health_answers_503_when_the_database_does_not(client, database_configur
     resp = client.get("/health/")
     assert (resp.status_code, resp.json()["status"], resp.json()["database"]) == (503, "unhealthy", "unhealthy")
     assert "db.test" not in resp.text
+
+
+@pytest.mark.parametrize("step", ["acquire", "query"])
+def test_health_answers_503_when_the_database_hangs(client, database_configured, fake_pool, monkeypatch, step):
+    limits = []
+
+    async def hang(*_, timeout=None):
+        limits.append(timeout)
+        await asyncio.wait_for(asyncio.Event().wait(), timeout or 0.01)
+
+    class HangingAcquire:
+        def __init__(self, timeout=None):
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            await hang(timeout=self.timeout)
+
+        async def __aexit__(self, *_):
+            return False
+
+    monkeypatch.setattr("app.routes.health.PING_STEP_SECONDS", 0.01)
+    if step == "acquire":
+        monkeypatch.setattr(fake_pool, "acquire", HangingAcquire)
+    else:
+        monkeypatch.setattr(fake_pool.conn, "fetchval", hang)
+    assert client.get("/health/").status_code == 503
+    assert limits == [0.01]
 
 
 def test_health_answers_503_when_the_pool_was_never_created(client, database_configured):

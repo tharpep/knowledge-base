@@ -38,7 +38,7 @@ class FakeConn:
     async def fetchrow(self, sql, *args):
         return await self._call("fetchrow", sql, args)
 
-    async def fetchval(self, sql, *args):
+    async def fetchval(self, sql, *args, timeout=None):
         return await self._call("fetchval", sql, args)
 
     async def execute(self, sql, *args):
@@ -60,7 +60,7 @@ class FakePool:
     def __init__(self):
         self.conn = FakeConn()
 
-    def acquire(self):
+    def acquire(self, *, timeout=None):
         return _Ctx(self.conn)
 
     async def fetch(self, sql, *args):
@@ -68,9 +68,6 @@ class FakePool:
 
     async def fetchrow(self, sql, *args):
         return await self.conn.fetchrow(sql, *args)
-
-    async def fetchval(self, sql, *args):
-        return await self.conn.fetchval(sql, *args)
 
     async def execute(self, sql, *args):
         return await self.conn.execute(sql, *args)
