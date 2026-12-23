@@ -7,6 +7,10 @@ import httpx
 from core.config import get_config
 
 
+class EmptyReplyError(RuntimeError):
+    """The model answered with no text."""
+
+
 class AIGateway:
     """Routes LLM requests to the api-gateway's /ai/v1/chat/completions endpoint."""
 
@@ -19,7 +23,7 @@ class AIGateway:
         messages: list[dict[str, str]] | None = None,
         model: str | None = None,
     ) -> str:
-        """Send a chat request and return the response text."""
+        """Send a chat request and return the response text; an empty reply raises EmptyReplyError."""
         if messages is None:
             if message is None:
                 raise ValueError("Either message or messages must be provided")
@@ -42,7 +46,12 @@ class AIGateway:
         data = response.json()
 
         # OpenAI-compatible response shape
-        return data["choices"][0]["message"]["content"]
+        choice = data["choices"][0]
+        text = choice["message"].get("content")
+        if not text or not text.strip():
+            msg = f"The model returned no text (finish_reason: {choice.get('finish_reason')})"
+            raise EmptyReplyError(msg)
+        return text
 
     def get_available_providers(self) -> list[str]:
         return ["gateway"]
