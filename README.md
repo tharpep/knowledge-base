@@ -103,6 +103,7 @@ app/
 core/
   config.py        — AppConfig (pydantic-settings)
   database.py      — asyncpg pool; runs pending migrations first
+  migrations/      — numbered SQL files and their runner
 rag/
   loader.py        — parse_content() for PDF/DOCX/XLSX/text
   pipeline.py      — ingest_document(): summarize, chunk, embed, upsert

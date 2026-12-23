@@ -114,7 +114,7 @@ Atlas (`https://github.com/tharpep/atlas`) holds the shared version of parts thi
 - The service starter, `starters/service/template/`, has the app factory and lifespan, settings, the
   asyncpg pool, the migration runner, the API-key check, health, CI and the deploy. Before changing
   one of those here, read the starter's version and bring over what is better in it.
-- Keep this service's own values: the `/health/` path (the deploy check gets no redirect), the
+- Keep this service's own values: the `/health/` path (the deploy check does not follow redirects), the
   `schema_migrations` table and its lock key, `get_config()`, the runner and unit names, and CI's
   lint on changed lines only.
 - The starter also has a pooled HTTP client, which this service lacks. It is async, so it fits the
