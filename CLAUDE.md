@@ -105,7 +105,7 @@ upload -> parse_content()  |  text  |  url -> gateway /search/web/fetch
 
 ### LLM Calls (`llm/gateway.py`)
 
-All generation goes through `AIGateway.chat()` → api-gateway `/ai/v1/chat/completions`. The knowledge-base never calls Anthropic directly. `AIGateway` is a synchronous client (httpx); it is initialised once in `app/main.py` and accessed via a module-level global.
+All generation goes through `AIGateway.chat()` → api-gateway `/ai/v1/chat/completions`. The knowledge-base never calls Anthropic directly. `AIGateway` is a synchronous client (httpx); the chat route uses the one built in `app/main.py`, and ingest and query expansion each build their own.
 
 ## What Atlas already settled
 

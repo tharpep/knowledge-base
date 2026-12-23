@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from llm import gateway as gateway_module
-from llm.gateway import AIGateway
+from llm.gateway import AIGateway, EmptyReplyError
 
 
 class FakeResponse:
@@ -99,6 +99,14 @@ def test_chat_returns_first_choice_message_content(client):
     )
 
     assert AIGateway().chat("hello") == "first"
+
+
+@pytest.mark.parametrize("message", [{"content": ""}, {"content": " \n"}, {"content": None}, {}])
+def test_chat_raises_on_an_empty_reply_and_names_the_finish_reason(client, message):
+    client.response = FakeResponse({"choices": [{"message": message, "finish_reason": "length"}]})
+
+    with pytest.raises(EmptyReplyError, match="length"):
+        AIGateway().chat("hello")
 
 
 def test_chat_raises_when_gateway_returns_http_error(client):
