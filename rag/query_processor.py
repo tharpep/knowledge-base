@@ -1,7 +1,10 @@
 """Query processor for LLM-based query expansion."""
 
+import logging
 
 from llm.gateway import AIGateway
+
+logger = logging.getLogger(__name__)
 
 QUERY_EXPANSION_PROMPT = """Rewrite this search query to be more specific and detailed for document retrieval. 
 Add relevant synonyms and related terms. Output ONLY the expanded query, nothing else.
@@ -39,5 +42,6 @@ class QueryProcessor:
             if expanded and len(expanded) > len(query):
                 return expanded
             return query
-        except Exception:
+        except Exception as exc:
+            logger.warning(f"Query expansion failed, searching the original query: {exc}")
             return query

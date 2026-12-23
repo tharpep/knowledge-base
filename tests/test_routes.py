@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.routes.ingest import MAX_UPLOAD_BYTES
+from llm.gateway import EmptyReplyError
 from rag.pipeline import EmptyContentError
 from rag.query_processor import QueryProcessor
 from rag.retriever import Chunk
@@ -50,6 +51,21 @@ def _ingest_raises(monkeypatch, error):
 
 def _upload(client, name, data=b"hello", **form):
     return client.post("/v1/kb/ingest/file", files={"file": (name, data, "text/plain")}, data=form)
+
+
+# --- chat ---------------------------------------------------------------------------------------
+
+
+def test_chat_answers_502_with_the_reason_when_the_model_returns_no_text(client, monkeypatch):
+    def empty(**_):
+        msg = "The model returned no text (finish_reason: length)"
+        raise EmptyReplyError(msg)
+
+    monkeypatch.setattr("app.main.gateway.chat", empty)
+    body = {"messages": [{"role": "user", "content": "hello"}], "use_kb": False}
+    response = client.post("/v1/chat/completions", json=body)
+    assert response.status_code == 502
+    assert "finish_reason: length" in response.json()["detail"]
 
 
 # --- auth -------------------------------------------------------------------------------------
