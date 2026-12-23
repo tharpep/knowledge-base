@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Knowledge base service** built with **FastAPI** (Python 3.11+). Ingests uploaded files, pasted text and URLs, stores vectors in PostgreSQL + pgvector (homelab CT 103), and exposes a hybrid retrieval API. Google Drive sync was removed on 2026-10-18; content is added from the Sazed console's Knowledge page or by Sazed itself. Part of a larger personal AI ecosystem — see `../api-gateway/developmentplan.md` for the full architecture.
 
-Managed with **Poetry**. Deployed to **GCP Cloud Run**.
+Managed with **Poetry**. A push to `main` deploys it to the homelab (`.github/workflows/deploy-homelab.yml`).
 
 ## Commands
 
@@ -29,7 +29,7 @@ Tests: `bash scripts/check.sh` builds a Python 3.12 venv, lints `tests/` with ru
 
 ## Architecture
 
-**Entry point:** `app/main.py` — creates FastAPI app with lifespan that initialises the asyncpg pool + schema and the `AIGateway` singleton. Mounts all routers under `/v1` (and health under `/health`).
+**Entry point:** `app/main.py` — creates FastAPI app with lifespan that runs the migrations, then opens the asyncpg pool and the `AIGateway` singleton. Mounts all routers under `/v1` (and health under `/health`).
 
 **Configuration:** `core/config.py` — `AppConfig` via pydantic-settings, loaded from `.env`. Singleton via `get_config()`. Key env vars: `DATABASE_URL`, `VOYAGE_API_KEY`, `API_GATEWAY_URL`, `API_GATEWAY_KEY`.
 
@@ -52,7 +52,8 @@ app/
 
 core/
   config.py          — AppConfig (pydantic-settings singleton)
-  database.py        — asyncpg pool + schema init (kb_chunks, kb_sources, pgvector)
+  database.py        — asyncpg pool; runs pending migrations first
+  migrations/        — numbered SQL files and their runner (tracked in schema_migrations)
 
 llm/
   gateway.py         — AIGateway: routes LLM calls to api-gateway /ai/v1/chat/completions
@@ -73,7 +74,7 @@ rag/
 
 ### Database Schema (`core/database.py`)
 
-Tables auto-created on startup:
+Created by the migrations in `core/migrations/`, which run at startup:
 
 - **kb_chunks** — content, embedding (vector 1024), fts (tsvector), source_category, drive_file_id, filename, chunk_index, metadata. Indexes: HNSW (embedding), GIN (fts), btree (drive_file_id, source_category).
 - **kb_sources** — file_id (PK), filename, category, origin (upload | text | url), summary, raw_content, modified_time, last_synced, chunk_count, status. One row per source. file_id prefixes: `upload:` (hash of the filename, so re-uploading replaces), `text:` (source_id or a uuid), `url:` (hash of the URL). `kb_chunks.drive_file_id` holds the file_id (old column name).
@@ -105,6 +106,25 @@ upload -> parse_content()  |  text  |  url -> gateway /search/web/fetch
 ### LLM Calls (`llm/gateway.py`)
 
 All generation goes through `AIGateway.chat()` → api-gateway `/ai/v1/chat/completions`. The knowledge-base never calls Anthropic directly. `AIGateway` is a synchronous client (httpx); it is initialised once in `app/main.py` and accessed via a module-level global.
+
+## What Atlas already settled
+
+Atlas (`https://github.com/tharpep/atlas`) holds the shared version of parts this service also has.
+
+- The service starter, `starters/service/template/`, has the app factory and lifespan, settings, the
+  asyncpg pool, the migration runner, the API-key check, health, CI and the deploy. Before changing
+  one of those here, read the starter's version and bring over what is better in it.
+- Keep this service's own values: the `/health/` path (the deploy check gets no redirect), the
+  `schema_migrations` table and its lock key, `get_config()`, the runner and unit names, and CI's
+  lint on changed lines only.
+- The starter also has a pooled HTTP client, which this service lacks. It is async, so it fits the
+  routes and not `AIGateway`, which is synchronous.
+- When a fix here would help every service, open a second PR that makes it in the starter.
+- This repo is older than the starter and has no `.copier-answers.yml`, so `copier update` does not
+  work here.
+- Before changing a model call in `llm/` or `rag/`, read Atlas's
+  `learnings/empty-model-reply-is-a-failure.md`. If code will parse the reply, also read
+  `learnings/enforced-schema-beats-asking-for-json.md`.
 
 ## Key Conventions
 
