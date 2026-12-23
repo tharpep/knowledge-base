@@ -11,7 +11,7 @@ from core.database import get_pool
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-PING_STEP_SECONDS = 2
+PING_STEP_SECONDS = 1.5
 
 
 @router.get("/")
