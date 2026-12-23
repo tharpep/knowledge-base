@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.routes.health import PING_STEP_SECONDS
 from app.routes.ingest import MAX_UPLOAD_BYTES
 from rag.pipeline import EmptyContentError
 from rag.query_processor import QueryProcessor
@@ -77,6 +78,11 @@ def test_health_answers_503_when_the_database_does_not(client, database_configur
     resp = client.get("/health/")
     assert (resp.status_code, resp.json()["status"], resp.json()["database"]) == (503, "unhealthy", "unhealthy")
     assert "db.test" not in resp.text
+
+
+def test_health_acquire_query_and_release_fit_inside_the_callers_limit():
+    callers_limit_seconds = 5
+    assert 3 * PING_STEP_SECONDS < callers_limit_seconds
 
 
 @pytest.mark.parametrize("step", ["acquire", "query"])
