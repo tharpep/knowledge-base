@@ -43,6 +43,7 @@ app/
     llm.py           — POST /v1/chat/completions (OpenAI-compat, optional KB injection)
                        GET  /v1/models
     query.py         — POST /v1/kb/search (hybrid retrieval), GET /v1/kb/stats
+    notes.py         — POST /v1/kb/notes/search (Pryce's notes by meaning)
     ingest.py        — POST /v1/kb/ingest/file (multipart upload: pdf/docx/md/txt/csv, 15 MB)
                        POST /v1/kb/ingest/text (optional source_id = stable, replaceable)
                        POST /v1/kb/ingest/url
@@ -68,6 +69,7 @@ rag/
   chunking.py        — text chunking (langchain-text-splitters)
   pipeline.py        — ingest_document(): summarize, chunk, embed, upsert (every ingest path)
   retriever.py       — hybrid search: dense (pgvector) + FTS → RRF → Voyage rerank
+  notes.py           — copies Pryce's notes from the gateway every minute and finds them by meaning
   reranker.py        — Voyage rerank-2.5 via voyageai SDK
   query_processor.py — LLM query expansion via gateway (optional, per-request flag)
 ```
@@ -78,6 +80,7 @@ Created by the migrations in `core/migrations/`, which run at startup:
 
 - **kb_chunks** — content, embedding (vector 1024), fts (tsvector), source_category, drive_file_id, filename, chunk_index, metadata. Indexes: HNSW (embedding), GIN (fts), btree (drive_file_id, source_category).
 - **kb_sources** — file_id (PK), filename, category, origin (upload | text | url), summary, raw_content, modified_time, last_synced, chunk_count, status. One row per source. file_id prefixes: `upload:` (hash of the filename, so re-uploading replaces), `text:` (source_id or a uuid), `url:` (hash of the URL). `kb_chunks.drive_file_id` holds the file_id (old column name).
+- **note_passages** — Pryce's inbox and topic notes in passages, with an embedding each. `mark` changes when anything read from the note does. Kept apart from `kb_chunks`, so notes never show in knowledge base search or the Knowledge page. `NOTES_SEARCH_ENABLED=false` stops the copying and the search, and then no note reaches Voyage.
 
 ### Retrieval Pipeline (`rag/retriever.py`)
 

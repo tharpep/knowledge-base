@@ -84,7 +84,14 @@ class _Ctx:
         return False
 
 
-_POOL_USERS = ("rag.retriever", "rag.pipeline", "app.routes.query", "app.routes.ingest", "app.routes.health")
+_POOL_USERS = (
+    "rag.retriever",
+    "rag.notes",
+    "rag.pipeline",
+    "app.routes.query",
+    "app.routes.ingest",
+    "app.routes.health",
+)
 
 
 @pytest.fixture

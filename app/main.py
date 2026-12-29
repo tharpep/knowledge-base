@@ -1,5 +1,6 @@
 """FastAPI startup - KB Service API"""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -12,9 +13,10 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 from core.config import get_config
 from core.database import close_pool, init_pool
 from llm.gateway import AIGateway
+from rag.notes import run_forever as keep_notes_in_step
 
 from .dependencies import verify_api_key
-from .routes import config, health, ingest, llm, query
+from .routes import config, health, ingest, llm, notes, query
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -74,9 +76,16 @@ async def lifespan(app: FastAPI):
     gateway = AIGateway()
     logger.info("AI Gateway initialized")
 
+    settings = get_config()
+    notes_task = None
+    if settings.notes_search_enabled and settings.database_url and settings.api_gateway_url:
+        notes_task = asyncio.create_task(keep_notes_in_step())
+
     yield
 
     logger.info("Shutting down KB Service API")
+    if notes_task:
+        notes_task.cancel()
     await close_pool()
 
 
@@ -101,6 +110,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/health", tags=["health"])
     app.include_router(llm.router, prefix="/v1", tags=["llm"], dependencies=_auth)
     app.include_router(query.router, prefix="/v1", tags=["kb"], dependencies=_auth)
+    app.include_router(notes.router, prefix="/v1", tags=["kb"], dependencies=_auth)
     app.include_router(ingest.router, prefix="/v1", tags=["kb"], dependencies=_auth)
     app.include_router(config.router, prefix="/v1", tags=["config"], dependencies=_auth)
 
