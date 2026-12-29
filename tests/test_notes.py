@@ -209,7 +209,13 @@ async def test_a_note_that_fails_waits_and_does_not_stop_the_others(vault, fake_
         NOW["at"] += wait
         await notes.sync()
         assert reads() == seen
-    assert notes.ready()
+
+
+@pytest.mark.parametrize("held_any", [True, False])
+async def test_a_copy_that_holds_nothing_is_not_ready(vault, fake_pool, held_any):
+    fake_pool.conn.responses["fetchval"].append(held_any)
+    await notes.sync()
+    assert notes.ready() is held_any
 
 
 ROWS = [

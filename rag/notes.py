@@ -200,11 +200,11 @@ async def sync() -> None:
             mark = _mark(card)
             if held.get(path) != mark:
                 await _try_to_keep(client, card, mark)
-    _state.copied = True
+    _state.copied = await get_pool().fetchval("SELECT EXISTS (SELECT 1 FROM note_passages)")
 
 
 def ready() -> bool:
-    """Return whether every note has been looked at since the service started."""
+    """Return whether the notes were gone through since the start and any are held."""
     return _state.copied
 
 
