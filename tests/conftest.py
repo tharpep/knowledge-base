@@ -69,6 +69,9 @@ class FakePool:
     async def fetchrow(self, sql, *args):
         return await self.conn.fetchrow(sql, *args)
 
+    async def fetchval(self, sql, *args):
+        return await self.conn.fetchval(sql, *args)
+
     async def execute(self, sql, *args):
         return await self.conn.execute(sql, *args)
 
