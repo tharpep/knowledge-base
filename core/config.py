@@ -117,6 +117,11 @@ class AppConfig(BaseSettings):
         description="Overlap characters between chunks",
     )
 
+    notes_search_enabled: bool = Field(
+        default=True,
+        description="Copy Pryce's notes from the gateway and search them by meaning; off sends none to Voyage",
+    )
+
     # ===== Chat Context =====
     chat_context_enabled: bool = Field(
         default=True,
