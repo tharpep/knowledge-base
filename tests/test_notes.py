@@ -11,6 +11,14 @@ from rag.retriever import Chunk
 NOW = {"at": 0.0}
 
 
+@pytest.fixture(autouse=True)
+def state(monkeypatch):
+    """A fresh memory of failures and searches for each test."""
+    fresh = notes.State()
+    monkeypatch.setattr(notes, "_state", fresh)
+    return fresh
+
+
 def card(path, *, version="1", title="A title", topic="Trips", links=(), image_text=None):
     return {
         "path": path,
@@ -27,7 +35,6 @@ def vault(monkeypatch, fake_pool, config):
     """The gateway's notes, a fake embedder and what each was asked."""
     monkeypatch.setattr(config, "api_gateway_url", "http://gateway.test")
     monkeypatch.setattr(config, "api_gateway_key", "key")
-    monkeypatch.setattr(notes, "_retry_at", {})
     monkeypatch.setattr(notes.time, "monotonic", lambda: NOW["at"])
 
     class Vault:
@@ -87,13 +94,13 @@ async def test_a_new_note_is_kept_with_its_pages_and_image_text(vault, fake_pool
     await notes.sync()
     assert vault.asked[0][1].get_list("folder") == ["inbox", "notes"]
     assert vault.embedded == [
-        ["Trips: A title\npack light", "Trips: A title\ngate 4", "Trips: A title\nA backpack Carry on"]
+        ["Trips: A title\npack light", "Trips: A title\ngate 4", "Trips: A title\nA backpack\nCarry on"]
     ]
     rows = inserted(fake_pool)
     assert [(r[1], r[4], r[5]) for r in rows] == [
         (0, "pack light", False),
         (1, "gate 4", False),
-        (2, "A backpack Carry on", True),
+        (2, "A backpack\nCarry on", True),
     ]
     assert rows[0][6] == "[0.5,1.0]"
 
@@ -149,6 +156,38 @@ async def test_a_list_that_changed_meanwhile_deletes_nothing(vault, fake_pool):
     with pytest.raises(RuntimeError):
         await notes.sync()
     assert fake_pool.conn.calls == []
+    assert not notes.ready()
+
+
+async def test_a_note_deleted_between_pages_is_noticed(vault, fake_pool, monkeypatch):
+    monkeypatch.setattr(notes, "LIST_PAGE", 2)
+    vault.cards = [card(f"inbox/{n}.md") for n in range(5)]
+    real = notes._get
+
+    async def get(client, path, params):
+        page = await real(client, path, params)
+        if params["offset"] == 0:
+            del vault.cards[0]
+        return page
+
+    monkeypatch.setattr(notes, "_get", get)
+    with pytest.raises(RuntimeError):
+        await notes.sync()
+    assert fake_pool.conn.calls == []
+
+
+async def test_an_empty_list_deletes_nothing(vault, fake_pool):
+    fake_pool.conn.responses["fetch"].append(held(card("inbox/a.md")))
+    await notes.sync()
+    assert not [s for s in fake_pool.conn.sql() if "DELETE" in s]
+
+
+async def test_characters_postgres_refuses_are_dropped(vault, fake_pool):
+    vault.cards = [card("inbox/a.md", title="A\x00B")]
+    vault.texts = {"inbox/a.md": "one\x00two"}
+    await notes.sync()
+    assert "\x00" not in str(inserted(fake_pool)[0])
+    assert inserted(fake_pool)[0][3:5] == ("Trips: AB", "onetwo")
 
 
 async def test_a_note_that_fails_waits_and_does_not_stop_the_others(vault, fake_pool):
@@ -166,9 +205,11 @@ async def test_a_note_that_fails_waits_and_does_not_stop_the_others(vault, fake_
     vault.cards[0] = card("inbox/bad.md", version="2")
     await notes.sync()
     assert reads() == 2
-    NOW["at"] += notes.RETRY_SECONDS
-    await notes.sync()
-    assert reads() == 3
+    for wait, seen in ((60, 3), (60, 3), (60, 4)):
+        NOW["at"] += wait
+        await notes.sync()
+        assert reads() == seen
+    assert notes.ready()
 
 
 ROWS = [
@@ -219,9 +260,52 @@ async def test_find_shows_at_most_five_notes(ranked, fake_pool):
     assert len(await notes.find("q")) == notes.MOST_NOTES
 
 
+async def test_find_looks_in_one_topic_and_takes_few_passages_of_each_note(ranked, fake_pool):
+    await notes.find("q", "Trips")
+    [(_, sql, args)] = fake_pool.conn.calls
+    assert args == ("[1.0]", "Trips", notes.CANDIDATES, notes.PASSAGES_PER_NOTE)
+    assert "starts_with(lower(path), lower('notes/' || $2 || '/'))" in sql
+    assert "ORDER BY far" in sql
+
+
+async def test_the_same_search_is_answered_from_memory_until_a_note_changes(ranked, vault, fake_pool):
+    first = await notes.find("q")
+    assert await notes.find("q") == first
+    assert len(fake_pool.conn.calls) == 1
+    vault.cards, vault.texts = [card("inbox/new.md")], {"inbox/new.md": "x"}
+    await notes.sync()
+    fake_pool.conn.responses["fetch"].append(ROWS[:1])
+    assert len(await notes.find("q")) == 1
+
+
+async def test_a_note_changed_during_a_search_is_not_hidden_by_it(ranked, state, monkeypatch):
+    real = notes.embed_query
+
+    async def embed(text):
+        state.searches = {}
+        return await real(text)
+
+    monkeypatch.setattr(notes, "embed_query", embed)
+    await notes.find("q")
+    assert state.searches == {}
+
+
+async def test_searches_kept_in_memory_are_bounded(ranked, state, monkeypatch):
+    monkeypatch.setattr(notes, "SEARCHES_KEPT", 2)
+    for query in "abc":
+        await notes.find(query)
+    assert len(state.searches) == 1
+
+
 @pytest.fixture
-def http(config):
+def http(config, state):
+    state.copied = True
     return TestClient(main.create_app())
+
+
+def test_a_search_before_the_first_copy_is_refused(http, state):
+    state.copied = False
+    assert http.post("/v1/kb/notes/search", json={"query": "bag"}).status_code == 503
 
 
 def test_the_route_answers_what_was_found(http, monkeypatch):

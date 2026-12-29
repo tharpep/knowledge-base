@@ -31,15 +31,17 @@ class NotesSearchResponse(BaseModel):
 
 @router.post("/kb/notes/search", response_model=NotesSearchResponse)
 async def search_notes(body: NotesSearchRequest) -> NotesSearchResponse:
-    """Return the notes closest in meaning; 503 while the search is switched off."""
+    """Return the notes closest in meaning; 503 while switched off or still copying the notes."""
     if not get_config().notes_search_enabled:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Search by meaning is off")
+    if not notes.ready():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="The notes are still being copied")
     query = body.query.strip()
     if not query:
         return NotesSearchResponse(notes=[])
     try:
         found = await notes.find(query, body.topic.strip())
     except Exception as exc:
-        logger.exception("Notes search by meaning failed")
+        logger.error("Notes search by meaning failed: %s", type(exc).__name__)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="Search by meaning failed") from exc
     return NotesSearchResponse(notes=[FoundNote(**vars(note)) for note in found])

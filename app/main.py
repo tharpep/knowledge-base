@@ -50,6 +50,7 @@ def _configure_sentry() -> None:
         ],
         traces_sample_rate=config.sentry_traces_sample_rate,
         send_default_pii=False,
+        include_local_variables=False,
     )
     logger.info("Sentry error tracking enabled")
 
